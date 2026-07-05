@@ -2,7 +2,7 @@
 
 This repository is a modified and updated version of the original [Princeton NLP CoFi repository](https://github.com/princeton-nlp/CoFiPruning)
 
-The goal of this project is to modernize the original CoFi codebase, extend its evaluation analytics, and improve accessibility and model architecture abstraction for modern NLP research—making it ready for ongoing experimentation with BERT, RoBERTa, and other models.
+The goal of this project is to modernize the original CoFi codebase, extend its evaluation analytics, and improve accessibility and model architecture abstraction for modern NLP research and make it ready for ongoing experimentation with BERT, RoBERTa, and some other BERT based models.
 
 ## Key Modifications & Updates
 
