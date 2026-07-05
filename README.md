@@ -56,4 +56,4 @@ python SafetensorToBin.py
 *(Ensure you modify the input and output paths inside `SafetensorToBin.py` first)*
 
 ## Acknowledgements
-- **Original CoFi Authors:** Princeton NLP [Original Codebase](https://github.com/princeton-nlp/CoFi))
+- **Original CoFi Authors:** Princeton NLP [Original Codebase](https://github.com/princeton-nlp/CoFiPruning))
