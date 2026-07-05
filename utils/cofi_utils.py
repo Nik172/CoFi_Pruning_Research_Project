@@ -121,6 +121,8 @@ def edit_config(config, additional_args):
     config.do_layer_distill = additional_args.do_layer_distill
 
 def initialize_layer_transformation(model):
+    if model.layer_transformation is None:
+        return
     model.layer_transformation.weight.data.copy_(
         torch.eye(len(model.layer_transformation.weight)))
     model.layer_transformation.bias.data.fill_(0)

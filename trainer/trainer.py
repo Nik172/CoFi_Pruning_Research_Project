@@ -568,7 +568,7 @@ class CoFiTrainer(Trainer):
             # distilliting existing layers
             if self.additional_args.layer_distill_version == 2:
                 for layer_num, (t_layer_o, s_layer_o) in enumerate(zip(teacher_layer_output, student_layer_output)):
-                    s_layer_o = self.model.layer_transformation(s_layer_o)
+                    s_layer_o = self.model.layer_transformation(s_layer_o) if self.model.layer_transformation is not None else s_layer_o
                     l = mse_loss(t_layer_o, s_layer_o)
                     if mlp_z is None or mlp_z[layer_num] > 0:
                         layer_loss += l
@@ -590,8 +590,10 @@ class CoFiTrainer(Trainer):
                 else:
                     specified_teacher_layers = [2, 5, 8, 11]
                 # logger.info(f"sampled teacher layers: {specified_teacher_layers}")
-                transformed_s_layer_o = [self.model.layer_transformation(
-                    s_layer_o) for s_layer_o in student_layer_output]
+                transformed_s_layer_o = [
+                    self.model.layer_transformation(s_layer_o) if self.model.layer_transformation is not None else s_layer_o
+                    for s_layer_o in student_layer_output
+                ]
                 specified_teacher_layer_reps = [
                     teacher_layer_output[i] for i in specified_teacher_layers] #! teacher: 4x[32,113,768]
 

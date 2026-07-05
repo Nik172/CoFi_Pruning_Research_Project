@@ -207,6 +207,8 @@ class CoFiTransformerBlock(TransformerBlock):
         self.sa_layer_norm     = CoFiLayerNorm(config.dim, eps=1e-12)
         self.ffn               = CoFiFFN(config)
         self.output_layer_norm = CoFiLayerNorm(config.dim, eps=1e-12)
+        self.dropout           = torch.nn.Dropout(p=config.dropout)
+
 
     def forward(self, x, attn_mask=None, head_mask=None, output_attentions=False,
                 head_z=None, head_layer_z=None, intermediate_z=None, mlp_z=None, hidden_z=None):

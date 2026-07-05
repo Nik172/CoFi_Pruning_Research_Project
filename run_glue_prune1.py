@@ -332,19 +332,32 @@ def main():
         config.output_hidden_states = True
 
     # NEW
-    # Replace Model selection
-    _path_lower = model_args.model_name_or_path.lower()
-    if "distilbert" in _path_lower:
-        Model = CoFiDistilBertForSequenceClassification
-    elif "roberta" in _path_lower:
-        Model = CoFiRobertaForSequenceClassification
-    else:
-        Model = CoFiBertForSequenceClassification
+    def _get_model_class(path):
+        p = path.lower()
+        if "distilbert" in p:
+            return CoFiDistilBertForSequenceClassification
+        elif "roberta" in p:
+            return CoFiRobertaForSequenceClassification
+        else:
+            return CoFiBertForSequenceClassification
 
-    teacher_model = None
+    Model = _get_model_class(model_args.model_name_or_path)
+
+    TeacherModel = (
+        _get_model_class(additional_args.distillation_path)
+        if additional_args.distillation_path is not None
+        else Model
+    )
+
+    # NEW
     if additional_args.do_distill:
-        teacher_model = Model.from_pretrained(
-            additional_args.distillation_path, config=deepcopy(config)
+        teacher_config = AutoConfig.from_pretrained(additional_args.distillation_path)
+        teacher_config.output_attentions    = True
+        teacher_config.output_hidden_states = True
+        teacher_config.do_layer_distill     = additional_args.do_layer_distill
+        teacher_model = TeacherModel.from_pretrained(
+            additional_args.distillation_path,
+            config=teacher_config
         )
         teacher_model.eval()
 
@@ -677,10 +690,12 @@ def main():
         eval_metrics["eval_samples"] = len(eval_dataset)
 
         # Encoder-only ("academic") sparsity metric
-        _BERT_BASE_ENCODER_PARAMS = 85_500_000.0
+        # NEW — pick based on model architecture
+        _is_distilbert = "distilbert" in model_args.model_name_or_path.lower()
+        _BERT_BASE_ENCODER_PARAMS = 42_500_000.0 if _is_distilbert else 85_500_000.0
         _brain_params = sum(
             p.numel() for n, p in model.named_parameters()
-            if "encoder" in n and p.requires_grad
+            if ("encoder" in n or "transformer" in n) and p.requires_grad
         )
         eval_metrics["academic_brain_size_M"] = round(_brain_params / 1e6, 3)
         eval_metrics["academic_sparsity_pct"] = round(
