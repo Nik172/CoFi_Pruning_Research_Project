@@ -97,26 +97,7 @@ from trainer.trainer import CoFiTrainer
 from utils.utils import *                                   # calculate_parameters, …
 from models.model_args import ModelArguments
 
-# ─────────────────────────────────────────────────────────────────────────────
-# [FIX-B]  MNLI "best checkpoint" key-mismatch monkeypatch
-#
-# CoFiTrainer.evaluate() looks up the eval score using:
-#     glue_tasks = {"mnli": "mnli/acc", "qnli": "accuracy", ...}
-#     eval_score = output.metrics[glue_tasks[task_name]]
-#
-# But compute_metrics() (both CoFi's original and ours) returns the key
-# "accuracy" for every GLUE task via evaluate.load("glue", task).
-# For MNLI, "mnli/acc" is never present in output.metrics, so eval_score
-# is silently always 0, "0 > 0" never fires, and output_dir/best/ is NEVER
-# written — no matter how long training runs.
-#
-# This single-line monkeypatch corrects the lookup key for MNLI to match
-# the key compute_metrics() actually produces, re-enabling CoFi's built-in
-# periodic best-checkpoint saving (the same mechanism that already works
-# correctly for QNLI, which is why qnli_*/best/ folders exist).
-#
-# (Logging of this patch happens inside main(), once the logger is configured.)
-# ─────────────────────────────────────────────────────────────────────────────
+# Fix MNLI "best checkpoint" key-mismatch monkeypatch
 
 import trainer.trainer as _cofi_trainer_module
 _FIXB_APPLIED = False
@@ -148,18 +129,7 @@ task_to_keys = {
 logger = logging.getLogger(__name__)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# [PATCH-10]  Timed evaluation helper
-#
-# Uses trainer.get_eval_dataloader() so that:
-#   • raw text columns (question, sentence, idx …) are stripped automatically
-#     by the Trainer's _remove_unused_columns logic
-#   • padding / truncation matches the main evaluation exactly
-#   • device placement is handled via trainer._prepare_inputs()
-#
-# This avoids building a separate DataLoader with a manually-filtered dataset,
-# which was the source of potential tensor-stacking errors in v1.
-# ─────────────────────────────────────────────────────────────────────────────
+# Timed evaluation helper using get_eval_dataloader()
 
 @torch.no_grad()
 def _timed_evaluate(trainer, eval_dataset) -> dict:
@@ -395,20 +365,7 @@ def main():
     logger.info(model)
     logger.info(f"Model size: {calculate_parameters(model)}")
 
-    # ─────────────────────────────────────────────────────────────────────────
-    # [PATCH-4]  Structural mask loading with auto-detection
-    #
-    # Problem in original:
-    #   zs.pt is only loaded when the caller explicitly passes
-    #   --pretrained_pruned_model.  If the user only passes
-    #   --model_name_or_path the model runs as full BERT-base (wrong).
-    #
-    # Fix:
-    #   Resolve _pruned_model_path as:
-    #     1. --pretrained_pruned_model  (explicit flag always wins), or
-    #     2. model_name_or_path         (if zs.pt is found there), or
-    #     3. None → warn and continue with the unstructured model.
-    # ─────────────────────────────────────────────────────────────────────────
+    # Auto-detection for zs.pt
     zs = None
     _pruned_model_path = None
 
@@ -453,13 +410,7 @@ def main():
                 f"{100.0 * _zeroed / _total:.1f} %%"
             )
 
-    # ─────────────────────────────────────────────────────────────────────────
-    # [PATCH-5]  l0_module only when training
-    #
-    # In the original, L0Module is built whenever pruning_type is set, even
-    # in eval-only runs where it is never used.  Skip it to save memory and
-    # prevent any unintended interaction with the Trainer.
-    # ─────────────────────────────────────────────────────────────────────────
+    # Instantiate l0_module only when training
     l0_module = None
     if (
         training_args.do_train
@@ -553,13 +504,7 @@ def main():
             desc="Running tokenizer on dataset",
         )
 
-    # ─────────────────────────────────────────────────────────────────────────
-    # [PATCH-6]  train_dataset fully guarded
-    #
-    # Initialise to None unconditionally.  Every downstream reference
-    # (Trainer constructor, logger.info, random.sample) is then safe even
-    # when --do_train is not passed, eliminating any UnboundLocalError.
-    # ─────────────────────────────────────────────────────────────────────────
+ 
     train_dataset = None                        # [PATCH-6] safe sentinel
     if training_args.do_train:
         if "train" not in raw_datasets:
@@ -594,9 +539,7 @@ def main():
                 range(min(_max_pred, len(predict_dataset)))
             )
 
-    # ─────────────────────────────────────────────────────────────────────────
-    # [PATCH-7]  Sample logging guarded by do_train / do_eval
-    # ─────────────────────────────────────────────────────────────────────────
+ 
     if training_args.do_train and train_dataset is not None:
         for index in random.sample(
             range(len(train_dataset)), min(3, len(train_dataset))
@@ -612,21 +555,13 @@ def main():
             f"************* {len(eval_dataset)} Evaluation Examples Loaded *************"
         )
 
-    # ─────────────────────────────────────────────────────────────────────────
-    # [PATCH-3]  Metric (evaluate library or legacy load_metric fallback)
-    # ─────────────────────────────────────────────────────────────────────────
+ 
     if data_args.task_name is not None:
         metric = _load_metric("glue", data_args.task_name)
     else:
         metric = _load_metric("accuracy")
 
-    # ─────────────────────────────────────────────────────────────────────────
-    # [PATCH-8]  Extended compute_metrics
-    #
-    # Adds macro precision, recall, and F1 alongside the standard GLUE metric.
-    # For QNLI the GLUE metric is accuracy; the three extra keys come from
-    # scikit-learn and are useful for analysing per-class behaviour.
-    # ─────────────────────────────────────────────────────────────────────────
+    # Extended compute_metrics for precision, recall, F1
     def compute_metrics(p: EvalPrediction):
         preds = (
             p.predictions[0] if isinstance(p.predictions, tuple) else p.predictions
@@ -692,32 +627,12 @@ def main():
         trainer.save_model()
         tokenizer.save_pretrained(training_args.output_dir)
 
-    # ─────────────────────────────────────────────────────────────────────────
-    # [PATCH-9]  Standalone evaluation block  ← THE PRIMARY FIX
-    #
-    # Root cause of the original bug:
-    #   The original script had zero code after "if training_args.do_train".
-    #   In eval-only mode the process fell off the end of main() immediately
-    #   after Trainer initialisation.  trainer.evaluate() was never called,
-    #   no forward passes were executed, and no metrics were produced.
-    #
-    # This block fires regardless of do_train, matching the standard HF
-    #   run_glue.py pattern:
-    #     if do_train: train
-    #     if do_eval:  evaluate   ← added here
-    # ─────────────────────────────────────────────────────────────────────────
+    # Standalone evaluation block
     if training_args.do_eval:
         logger.info("═" * 64)
         logger.info("[PATCH-9] *** Running evaluation ***")
 
-        # ── [FIX-A] Seed training-state attributes that CoFiTrainer.evaluate()
-        #    reads but that are only written by train().  In eval-only mode
-        #    train() is never called, so these attributes don't exist on the
-        #    object yet.  Setting them here prevents the AttributeError on
-        #    the line:  output.metrics["step"] = self.global_step
-        #
-        #    We defensively cover every attribute we know CoFiTrainer touches
-        #    after the forward passes (i.e. in the metrics-assembly phase):
+        # Seed training-state attributes
         _training_state_defaults = {
             "global_step":               0,    # step counter     — CoFiTrainer line 507
             "epoch":                     0,    # epoch counter    — CoFiTrainer line 527
@@ -734,13 +649,7 @@ def main():
         # accumulates loss and calls compute_metrics on all predictions.
         eval_metrics = trainer.evaluate(eval_dataset=eval_dataset)
 
-        # ─────────────────────────────────────────────────────────────────
-        # [PATCH-10]  Latency / throughput measurement
-        #
-        # _timed_evaluate reuses trainer.get_eval_dataloader() so column
-        # filtering, padding, and device placement are identical to the main
-        # evaluation loop above.
-        # ─────────────────────────────────────────────────────────────────
+        # Latency / throughput measurement
         logger.info("[PATCH-10] Measuring latency and throughput …")
         try:
             timing = _timed_evaluate(trainer, eval_dataset)
@@ -767,20 +676,7 @@ def main():
         )
         eval_metrics["eval_samples"] = len(eval_dataset)
 
-        # ─────────────────────────────────────────────────────────────────
-        # [FIX-C]  Encoder-only ("academic") sparsity metric
-        #
-        # active_params_M / model_sparsity_pct measure the WHOLE model
-        # (embeddings + encoder + pooler + classifier). CoFi only prunes the
-        # 12-layer transformer encoder — embeddings and the classification
-        # head are untouched. Some papers/rubrics report sparsity relative
-        # to the prunable encoder only, which makes pruned models look more
-        # comparable across different embedding/vocab configurations.
-        #
-        # _BERT_BASE_ENCODER_PARAMS ≈ 85.5M is the parameter count of
-        # bert-base-uncased's 12-layer encoder alone (12 layers ×
-        # ~7.09M params/layer ≈ 85.05M, rounded up slightly for headroom).
-        # ─────────────────────────────────────────────────────────────────
+        # Encoder-only ("academic") sparsity metric
         _BERT_BASE_ENCODER_PARAMS = 85_500_000.0
         _brain_params = sum(
             p.numel() for n, p in model.named_parameters()
@@ -791,28 +687,7 @@ def main():
             100.0 * (1.0 - (_brain_params / _BERT_BASE_ENCODER_PARAMS)), 2
         )
 
-        # ─────────────────────────────────────────────────────────────────
-        # [PATCH-11]  Sanitize metric values before log / save
-        #
-        # Two separate dicts are built:
-        #
-        # _loggable  — only scalar (int/float/str) values.
-        #   trainer.log_metrics() uses "{v:>width}" string formatting which
-        #   raises TypeError for lists, tensors, or numpy scalars.  We keep
-        #   only plain Python scalars here and convert numpy ones.
-        #
-        # _saveable  — all values, with type coercion so json.dump() never
-        #   raises "Object of type X is not JSON serializable".
-        #   • np.floating / np.integer  → float / int
-        #   • torch.Tensor (scalar)     → .item()
-        #   • torch.Tensor (multi-elem) → .tolist()
-        #   • list                      → kept as-is (already JSON-safe)
-        #
-        # Why both?  CoFiTrainer's prediction_loop injects per-layer list
-        # metrics (e.g. remaining heads per layer) from
-        # l0_module.calculate_model_size(zs) into output.metrics.  These
-        # are useful to save but break the log formatter.
-        # ─────────────────────────────────────────────────────────────────
+        # Sanitize metric values before log / save
         _loggable = {}
         _saveable = {}
         for _key, _val in eval_metrics.items():
