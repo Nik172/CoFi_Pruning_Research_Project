@@ -64,9 +64,7 @@ def normalize_distilbert_config(config):
     return config
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Embeddings
-# ─────────────────────────────────────────────────────────────────────────────
 
 class CoFiDistilBertEmbeddings(DistilBertEmbeddings):
     """Replaces LayerNorm with CoFiLayerNorm for hidden_z support."""
@@ -101,9 +99,7 @@ class CoFiDistilBertEmbeddings(DistilBertEmbeddings):
         return embeddings
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Attention
-# ─────────────────────────────────────────────────────────────────────────────
 
 class CoFiMultiHeadSelfAttention(MultiHeadSelfAttention):
 
@@ -177,9 +173,7 @@ class CoFiMultiHeadSelfAttention(MultiHeadSelfAttention):
         return (context, weights) if output_attentions else (context,)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # FFN
-# ─────────────────────────────────────────────────────────────────────────────
 
 class CoFiFFN(FFN):
     """Injects intermediate_z and mlp_z gating into DistilBERT's FFN."""
@@ -202,9 +196,7 @@ class CoFiFFN(FFN):
         return x
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Transformer block
-# ─────────────────────────────────────────────────────────────────────────────
 
 class CoFiTransformerBlock(TransformerBlock):
     """Full CoFi pruning support for a single DistilBERT transformer block."""
@@ -228,7 +220,7 @@ class CoFiTransformerBlock(TransformerBlock):
         else:
             sa_out = sa_out[0]
 
-        # ── attention residual ────────────────────────────────────────────
+        # Attention residual
         if sa_out is None:
             sa_normed = x   # entire attention block pruned — pass through
         else:
@@ -241,7 +233,7 @@ class CoFiTransformerBlock(TransformerBlock):
             if hidden_z is not None:
                 sa_normed = sa_normed * hidden_z
 
-        # ── FFN ──────────────────────────────────────────────────────────
+        # FFN
         if self.ffn.lin1 is None:
             ffn_normed = sa_normed   # entire FFN pruned — pass through
         else:
@@ -253,9 +245,7 @@ class CoFiTransformerBlock(TransformerBlock):
         return (ffn_normed, sa_weights) if output_attentions else (ffn_normed,)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Transformer stack
-# ─────────────────────────────────────────────────────────────────────────────
 
 class CoFiTransformer(Transformer):
     def __init__(self, config):
@@ -315,9 +305,7 @@ class CoFiTransformer(Transformer):
         )
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Model + classifier
-# ─────────────────────────────────────────────────────────────────────────────
 
 class CoFiDistilBertModel(DistilBertModel):
     def __init__(self, config):
