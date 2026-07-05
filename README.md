@@ -1,6 +1,6 @@
 # CoFi Pruning (Research Project)
 
-This repository is a modified and updated version of the original [Princeton NLP CoFi repository](https://github.com/princeton-nlp/CoFi) (*Coarse-to-fine: a PRUNING methodology for PLMs*). 
+This repository is a modified and updated version of the original [Princeton NLP CoFi repository](https://github.com/princeton-nlp/CoFiPruning)
 
 The goal of this project is to modernize the original CoFi codebase, extend its evaluation analytics, and improve accessibility and model architecture abstraction for modern NLP research—making it ready for ongoing experimentation with BERT, RoBERTa, and other models.
 
@@ -56,4 +56,4 @@ python SafetensorToBin.py
 *(Ensure you modify the input and output paths inside `SafetensorToBin.py` first)*
 
 ## Acknowledgements
-- **Original CoFi Authors:** Princeton NLP ([Original paper](https://arxiv.org/abs/2203.01582) / [Original Codebase](https://github.com/princeton-nlp/CoFi))
+- **Original CoFi Authors:** Princeton NLP [Original Codebase](https://github.com/princeton-nlp/CoFi))
